@@ -1,0 +1,57 @@
+name: Bug report
+description: Describe unexpected behavior and how to reproduce it.
+body:
+  - type: markdown
+    attributes:
+      value: Remove credentials, personal data, private source and sensitive logs from all fields and attachments.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and impact
+      description: What went wrong and who is affected?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Revision and environment
+      description: Include the commit or version, OS, relevant runtime and configuration. Identify unknowns.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      description: Give minimal prerequisites, inputs and numbered steps. If reproduction is incomplete, describe attempts and missing conditions.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: Describe the correct outcome and cite applicable requirements if known.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Describe what you observed, including any error or unexpected result.
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: Reproduction frequency
+      options:
+        - Every attempt
+        - Intermittent
+        - Observed once
+        - Unknown
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized evidence and related context
+      description: Include safe excerpts, test results, related issues or existing verification IDs if available.
