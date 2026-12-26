@@ -46,6 +46,10 @@ Follow [PRD change control](docs/requirements/PRD.md#change-control). Obtain hum
 
 The [per-issue Definition of Done](docs/requirements/release-criteria.md#definition-of-done-per-issue) is authoritative project-wide. Use the PR template to record how the change meets it.
 
-Keep the diff focused. Walk through each issue criterion against actual evidence, inspect tests and security impact, check for secrets, and reconcile documentation and links. Record commands or review steps, results, limitations and skipped checks with reasons. Required CI checks must pass when configured. Identify unavailable checks explicitly and never count them as passing.
+All changes to `main` must go through a pull request. Before opening a PR, run the [local quality checks](README.md#continuous-integration).
+
+The [GitHub Actions **Quality checks** job](.github/workflows/ci.yml) must pass before merging. It runs Ruff linting and formatting checks, strict Mypy checks on `src/`, and the deterministic pytest suite. If a required check fails, resolve the failure and wait for a passing result. Never bypass required checks.
+
+Keep the diff focused. Walk through each issue criterion against actual evidence, inspect tests and security impact, check for secrets, and reconcile documentation and links. Record commands or review steps, results, limitations and skipped checks with reasons. Identify unavailable checks explicitly and never count them as passing.
 
 The single maintainer may self-review. Record the actual review and resolve blocking findings before merge. Preserve any specific security review obligations. Prefer **squash merging** with a Conventional Commit summary and retain the issue reference in the PR.
