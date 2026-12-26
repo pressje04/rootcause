@@ -54,4 +54,20 @@ uv run pytest -k installed_rootcause_package
 
 Place unit tests in `tests/unit/test_*.py` and name functions `test_*`. Import the installed package directly without changing `sys.path` or `PYTHONPATH`. Keep tests deterministic and independent of credentials, external services and live model calls. Follow [Red–Green–Refactor](CONTRIBUTING.md#redgreenrefactor) for behavior changes. Investigate failures and preserve the behavior each assertion checks.
 
+## Continuous integration
+
+The [CI workflow](.github/workflows/ci.yml) runs **Quality checks** on pull requests targeting `main` and pushes to `main`. The job runs on GitHub-hosted Ubuntu 24.04 with read-only repository access and a 10-minute timeout. A failed step fails the job and skips subsequent checks. No application credentials or live model calls are required.
+
+CI uses Python 3.12 and uv 0.13.17. When updating uv or the runner architecture, verify and update the pinned Linux archive checksum against the [official uv release](https://github.com/astral-sh/uv/releases). To reproduce the checks locally with the same tool versions, run these commands from the repository root.
+
+```sh
+uv sync --locked
+uv --version
+uv run --locked python --version
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked mypy src
+uv run --locked pytest
+```
+
 See [contribution standards](CONTRIBUTING.md), the [product requirements](docs/requirements/PRD.md) and the [technical design](docs/architecture/technical-design.md).
