@@ -27,4 +27,17 @@ uv run --locked python -I -c "from importlib.metadata import version; print(vers
 
 Expect Python 3.12.x, a path ending in `src/rootcause/__init__.py` in this checkout, and version `0.1.0`. No shell activation or `PYTHONPATH` change is needed.
 
+## Run tests
+
+`uv sync --locked` installs pytest with the development dependencies. From the repository root, run the full suite with `uv run pytest`. Use `uv run --locked pytest` to require an up-to-date lockfile.
+
+To run a single file or select tests by name, use either command below.
+
+```sh
+uv run pytest tests/unit/test_package.py
+uv run pytest -k installed_rootcause_package
+```
+
+Place unit tests in `tests/unit/test_*.py` and name functions `test_*`. Import the installed package directly without changing `sys.path` or `PYTHONPATH`. Keep tests deterministic and independent of credentials, external services and live model calls. Follow [Red–Green–Refactor](CONTRIBUTING.md#redgreenrefactor) for behavior changes. Investigate failures and preserve the behavior each assertion checks.
+
 See [contribution standards](CONTRIBUTING.md), the [product requirements](docs/requirements/PRD.md) and the [technical design](docs/architecture/technical-design.md).
