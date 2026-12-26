@@ -27,6 +27,20 @@ uv run --locked python -I -c "from importlib.metadata import version; print(vers
 
 Expect Python 3.12.x, a path ending in `src/rootcause/__init__.py` in this checkout, and version `0.1.0`. No shell activation or `PYTHONPATH` change is needed.
 
+## Check code quality
+
+Run `uv sync --locked` to install the development tools. From the repository root, run these checks before submitting a change.
+
+```sh
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src
+```
+
+Ruff checks lint rules and formatting across source and tests, targeting Python 3.12 and 88 characters per line. The formatting check leaves files unchanged. To apply formatting, run `uv run ruff format .` and review the diff. Mypy checks application code in `src/` with strict typing enabled.
+
+To require the existing lockfile for each check, use `uv run --locked ruff check .`, `uv run --locked ruff format --check .` and `uv run --locked mypy src`.
+
 ## Run tests
 
 `uv sync --locked` installs pytest with the development dependencies. From the repository root, run the full suite with `uv run pytest`. Use `uv run --locked pytest` to require an up-to-date lockfile.
