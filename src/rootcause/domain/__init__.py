@@ -1,0 +1,1 @@
+"""Infrastructure-independent investigation models."""
