@@ -32,6 +32,8 @@ from rootcause.domain.verification import (
     verify,
 )
 
+from .events import CoordinationEvent, validate_events
+
 
 @dataclass(frozen=True, slots=True)
 class InvestigationSnapshot:
@@ -39,6 +41,7 @@ class InvestigationSnapshot:
     admission: Admission
     verification_context: VerificationContext
     assessments: tuple[VerificationAssessment, ...] = ()
+    events: tuple[CoordinationEvent, ...] = ()
 
     @property
     def investigation_id(self) -> InvestigationId:
@@ -58,6 +61,7 @@ class InvestigationSnapshot:
             self.admission.history or self.assessments
         ):
             raise ValueError("queued investigation cannot have work history")
+        validate_events(self.events, self.admission)
         self._check_context()
         self._check_history()
         self._check_claims()
