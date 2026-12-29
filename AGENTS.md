@@ -23,6 +23,10 @@ Follow Red–Green–Refactor for behavior changes. Never weaken assertions, ski
 
 Distinguish scripted tests from live evaluations and model claims from observations. Never fabricate evidence, approvals, benchmarks or capabilities. Use existing [requirement and verification mappings](docs/requirements/traceability-matrix.md) only where applicable. Never mark requirements verified without supporting evidence.
 
+## Review implementation integrity
+
+Apply the [five-category review](CONTRIBUTING.md#implementation-integrity-review) when planning and completing behavior changes. Identify applicable adversarial cases before editing, use regression tests to confirm or refute review findings, and present corrected source and evidence for human re-review. Do not claim independent maintainer review or remote CI success unless observed. Explain inapplicable review categories.
+
 ## Report completion
 
 Report changes, verification steps and results, assumptions, deviations, unresolved decisions and remaining risks. State “none” for empty categories. Identify blocked work and explain any omitted checks.

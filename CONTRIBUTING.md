@@ -34,6 +34,22 @@ Keep PR tests deterministic with fixtures and scripted model responses. Run appl
 
 For documentation or other changes where a failing behavioral test is inapplicable, explain why and record appropriate checks such as link review and form validation.
 
+## Implementation integrity review
+
+Use these five categories for the issue plan, behavioral tests and pre-merge review. Identify representative negative cases before implementation; explain any category that does not apply rather than inventing checks.
+
+| Category | Review focus |
+|---|---|
+| Component correctness | Public contracts, input validation, invariants and expected behavior. |
+| Reconstruction integrity | Direct construction, replacement, rehydration and attempts to bypass invariants. |
+| Composition integrity | Cross-component consistency, reference ownership, evidence and state agreement. |
+| Temporal and failure-path correctness | Ordering, interruption, cancellation, exceptions, termination precedence and resource accounting. |
+| Boundary correctness | Caller-owned data, mutation and aliasing, adapter contracts, resource ownership, permissions and external side effects. |
+
+Treat a suspected defect as a hypothesis. Reproduce it with a focused regression test, or record why it was refuted; apply Red–Green–Refactor for confirmed defects. Re-review corrected source and tests for blocking findings before merge. Record the finding, disposition, relevant evidence and remaining limitations in the PR. Do not infer that every possible defect has been tested from the size of the suite.
+
+For adapter or integration changes, examine malformed and missing input, failures, cleanup, authority and resource ownership in the relevant categories. Documentation-only changes use proportionate review, with inapplicable behavioral checks explained.
+
 ## Changes to the baseline
 
 Follow [PRD change control](docs/requirements/PRD.md#change-control). Obtain human maintainer authorization before expanding scope, changing requirements or significant architecture, making dependency decisions, granting security exceptions or taking irreversible actions.
@@ -53,3 +69,13 @@ The [GitHub Actions **Quality checks** job](.github/workflows/ci.yml) must pass 
 Keep the diff focused. Walk through each issue criterion against actual evidence, inspect tests and security impact, check for secrets, and reconcile documentation and links. Record commands or review steps, results, limitations and skipped checks with reasons. Identify unavailable checks explicitly and never count them as passing.
 
 The single maintainer may self-review. Record the actual review and resolve blocking findings before merge. Preserve any specific security review obligations. Prefer **squash merging** with a Conventional Commit summary and retain the issue reference in the PR.
+
+## Milestone closure
+
+Before starting the next milestone, reconcile issues, PRs and the project board with the actual merged implementation. Record the sprint review and retrospective in `docs/milestones/<milestone>/review.md` and `retrospective.md`.
+
+- Review: record the integrated baseline, scope delivered, actual architecture, demonstration, verification commands/results, available PR/CI links and known limitations. Distinguish observed local results, agent-reported evidence and remote results that are not yet confirmed.
+- Retrospective: evaluate prior improvement actions against observed outcomes, identify recurring review findings and assign specific next actions with observable checkpoints. Keep this lightweight for a solo maintainer.
+- Update applicable traceability entries with partial evidence without overstating acceptance. Run relevant checks on the documentation PR, merge it through the normal quality gate, and close the milestone when its scope and tracking are reconciled. If any work remains, explicitly resolve or carry it forward rather than silently closing it.
+
+Do not create fictional meeting records or duplicate the issue board in additional tracking tools.
