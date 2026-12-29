@@ -1197,3 +1197,24 @@ def test_planning_rejection_cannot_move_past_accepted_plan():
     assert event.reservation_sequence == 5
     with pytest.raises(ValueError):
         replace(saved, events=(replace(event, reservation_sequence=6),))
+
+
+def test_revision_report_preserves_both_counterexamples(revised_twice):
+    """FR-011/V-FR-011 and FR-014/V-FR-014."""
+    from rootcause.reporting.projection import ReportBuilder
+    from rootcause.reporting.render import render_text
+
+    report = ReportBuilder().build(revised_twice)
+    history = report["history"]
+    assert [
+        (e["sequence"], e["reservation_sequence"], e["previous"], e["revision"])
+        for e in history["coordination"]
+    ] == [(1, 7, "idea-0", "idea-1"), (2, 10, "idea-1", "idea-2")]
+    observations = history["assessments"][-1]["observations"]
+    assert [o["result_ref"] for o in observations[-3:]] == ["r6", "r9", "r12"]
+    assert [o["comparison"] for o in observations[-3:]] == [
+        "contradicted",
+        "contradicted",
+        "matched",
+    ]
+    assert "contradicted" in render_text(report)

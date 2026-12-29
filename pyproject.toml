@@ -37,3 +37,6 @@ line-ending = "auto"
 python_version = "3.12"
 strict = true
 files = ["src"]
+
+[project.scripts]
+rootcause = "rootcause.entrypoints.cli:console"
