@@ -8,6 +8,7 @@ from rootcause.application.python_analysis.limits import Budget, StopReason, adm
 from rootcause.domain import python_structure as d
 from rootcause.domain.repository import LineRange, RepositorySourceRef
 
+from .observations import Observations
 from .source import CoordinatesError
 
 type Declaration = ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
@@ -21,7 +22,13 @@ class _Frame:
     suppress: bool
 
 
-def _chain(node: ast.Attribute | ast.Name, budget: Budget, depth: int) -> str | None:
+def _chain(
+    node: ast.Attribute | ast.Name,
+    budget: Budget,
+    depth: int,
+    *,
+    remaining: int | None = None,
+) -> str | None:
     parts: list[str] = []
     current: ast.expr = node
     size = 0
@@ -40,7 +47,10 @@ def _chain(node: ast.Attribute | ast.Name, budget: Budget, depth: int) -> str | 
     parts.append(current.id)
     admit(
         sum(len(part.encode()) for part in parts) + len(parts) - 1
-        <= min(budget.limits.name_bytes, budget.output.remaining)
+        <= min(
+            budget.limits.name_bytes,
+            budget.output.remaining if remaining is None else remaining,
+        )
     )
     return ".".join(reversed(parts))
 
@@ -61,9 +71,22 @@ class Extraction:
         self.imports: list[d.PythonImport] = []
         self.refs: list[tuple[int, int, d.PythonReference]] = []
 
-    def location(
-        self, node: ast.stmt | ast.expr, start: int | None = None
-    ) -> RepositorySourceRef:
+    def member_path(
+        self, node: ast.Attribute, depth: int, remaining: int
+    ) -> str | None:
+        return _chain(node, self.budget, depth, remaining=remaining)
+
+    def location(self, node: ast.AST, start: int | None = None) -> RepositorySourceRef:
+        if not isinstance(
+            node,
+            ast.stmt
+            | ast.expr
+            | ast.arg
+            | ast.pattern
+            | ast.ExceptHandler
+            | ast.type_param,
+        ):
+            raise CoordinatesError
         end = node.end_lineno
         if (
             end is None
@@ -139,7 +162,9 @@ class Extraction:
             )
         )
 
-    def traverse(self, root: ast.Module) -> d.PythonStructure:
+    def traverse(
+        self, root: ast.Module, extra: Observations | None = None
+    ) -> d.PythonStructure:
         self.budget.visit(1)
         stack = [_Frame(root, ast.iter_child_nodes(root), None, False)]
         while stack:
@@ -153,6 +178,7 @@ class Extraction:
             parent = frame.node
             owner = frame.owner
             identity = owner.identity if owner else None
+            record = None
             suppress = False
             if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
                 owner = self.declare(node, owner)
@@ -187,6 +213,8 @@ class Extraction:
                             target,
                         )
                         self.refs.append((node.lineno, node.col_offset, record))
+            if extra is not None:
+                extra.visit(self, stack, node, owner, record)
             stack.append(_Frame(node, ast.iter_child_nodes(node), owner, suppress))
         if self.starts:
             raise CoordinatesError
