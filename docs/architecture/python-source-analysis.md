@@ -79,3 +79,10 @@ Unavailable covers syntax and profile incompatibility. Incomplete covers
 cooperative stops, limits and recoverable recursion or memory exhaustion.
 Failure covers inconsistent parser coordinates or unexpected faults. Reasons
 exclude raw exceptions and source excerpts. Discard partial observations.
+
+## Optional test observations
+
+[Static test discovery](test-discovery.md) adds an explicitly versioned
+analyze_tests capability using the same parser and traversal. Ordinary
+analyze requests retain V1 semantics and budgets. Test-body attribution
+uses additional syntax context unavailable from lexical ownership alone.
