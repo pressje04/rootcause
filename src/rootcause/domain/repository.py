@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from enum import Enum
 
 from .identifiers import require_type
 
@@ -182,6 +183,9 @@ class CommitMetadata:
 
     revision: RepositoryRevision
     parents: tuple[RepositoryRevision, ...]
+    _parent_index: frozenset[RepositoryRevision] = field(
+        init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         require_type(self.revision, RepositoryRevision, "revision")
@@ -190,8 +194,14 @@ class CommitMetadata:
         for parent in self.parents:
             require_type(parent, RepositoryRevision, "parent")
             _compatible(self.revision, parent)
-        if self.revision in self.parents or len(set(self.parents)) != len(self.parents):
+        index = frozenset(self.parents)
+        if self.revision in index or len(index) != len(self.parents):
             raise ValueError("self or duplicate parent")
+        object.__setattr__(self, "_parent_index", index)
+
+    def has_parent(self, revision: RepositoryRevision) -> bool:
+        """Check a known edge without traversing or authorizing the parent."""
+        return revision in self._parent_index
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,3 +234,45 @@ class RepositoryListing:
                 raise ValueError("regular file cannot contain another file")
             files.add(path.value)
             previous = path.value
+
+
+@dataclass(frozen=True, slots=True)
+class FileContentId:
+    """Opaque identity within one repository. Never an access capability."""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        _string(self.value)
+        if not self.value.strip():
+            raise ValueError("empty content identity")
+
+
+class FileMode(Enum):
+    REGULAR = "regular"
+    EXECUTABLE = "executable"
+
+
+@dataclass(frozen=True, slots=True)
+class RepositoryFile:
+    path: RepositoryPath
+    content_id: FileContentId
+    mode: FileMode
+
+    def __post_init__(self) -> None:
+        require_type(self.path, RepositoryPath, "path")
+        require_type(self.content_id, FileContentId, "content_id")
+        require_type(self.mode, FileMode, "mode")
+
+
+@dataclass(frozen=True, slots=True)
+class RepositoryInventory:
+    revision: RepositoryRevision
+    files: tuple[RepositoryFile, ...]
+
+    def __post_init__(self) -> None:
+        if type(self.files) is not tuple:
+            raise TypeError("immutable inventory required")
+        for entry in self.files:
+            require_type(entry, RepositoryFile, "entry")
+        RepositoryListing(self.revision, tuple(entry.path for entry in self.files))
