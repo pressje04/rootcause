@@ -5,6 +5,8 @@ Allowed unsuccessful resource(target) combinations, with exact value equality:
 resolve_revision(q)  REVISION(q)       or REPOSITORY(q.repository_id)
 read_commit(v)       COMMIT_METADATA(v) or REVISION(v) or REPOSITORY(v.repository_id)
 list_files(v)        FILE_LISTING(v)    or REVISION(v) or REPOSITORY(v.repository_id)
+read_inventory(v)    INVENTORY(v)       or REVISION(v) or REPOSITORY(v.repository_id)
+read_inventory_source uses the same error correlation as read_source.
 read_source(f)       SOURCE(f)          or REVISION(f.revision) or REPOSITORY(f.revision.repository_id)
 
 Resolution errors retain the original request even for an explicit CommitId.
@@ -18,7 +20,9 @@ from rootcause.domain.identifiers import require_type
 from rootcause.domain.repository import (
     CommitId,
     CommitMetadata,
+    FileContentId,
     RepositoryId,
+    RepositoryInventory,
     RepositoryListing,
     RepositoryRevision,
     RepositorySourceRef,
@@ -45,6 +49,7 @@ class RepositoryResource(Enum):
     REVISION = "revision"
     COMMIT_METADATA = "commit_metadata"
     FILE_LISTING = "file_listing"
+    INVENTORY = "inventory"
     SOURCE = "source"
 
 
@@ -178,3 +183,48 @@ def validate_source_read(
             raise CorrelationError("unrelated source")
     else:
         _check_error(result, RepositoryResource.SOURCE, reference, reference.revision)
+
+
+type InventoryResult = RepositoryInventory | ReadError
+
+
+@dataclass(frozen=True, slots=True)
+class InventorySource:
+    """Reader attestation that these bytes match the observed file identity."""
+
+    source: SourceContent
+    content_id: FileContentId
+
+    def __post_init__(self) -> None:
+        require_type(self.source, SourceContent, "source")
+        require_type(self.content_id, FileContentId, "content_id")
+
+
+type InventorySourceResult = InventorySource | ReadError
+
+
+def validate_inventory_read(
+    revision: RepositoryRevision, result: InventoryResult
+) -> None:
+    require_type(revision, RepositoryRevision, "revision")
+    if isinstance(result, RepositoryInventory):
+        if result.revision != revision:
+            raise CorrelationError("unrelated inventory")
+    else:
+        _check_error(result, RepositoryResource.INVENTORY, revision, revision)
+
+
+def validate_inventory_source(
+    reference: RepositorySourceRef,
+    expected: FileContentId,
+    result: InventorySourceResult,
+) -> None:
+    require_type(expected, FileContentId, "expected")
+    if isinstance(result, InventorySource):
+        validate_source_read(reference, result.source)
+        if result.content_id != expected:
+            raise CorrelationError("inconsistent file identity")
+    elif isinstance(result, RepositoryUnavailable | RepositoryFailure):
+        validate_source_read(reference, result)
+    else:
+        raise CorrelationError("missing content attestation")

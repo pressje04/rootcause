@@ -254,3 +254,24 @@ def test_explicit_ref_disambiguates_hex_branch():
     assert r.RevisionSelector("refs/heads/abc").value == "refs/heads/abc"
     with pytest.raises(ValueError):
         r.RevisionSelector("abc")
+
+
+def test_complete_inventory_namespace():
+    from rootcause.domain import repository as repo
+
+    rev = repo.RepositoryRevision(repo.RepositoryId("repo"), repo.CommitId("a" * 40))
+
+    def entry(path):
+        return repo.RepositoryFile(
+            repo.RepositoryPath(path),
+            repo.FileContentId("opaque"),
+            repo.FileMode.REGULAR,
+        )
+
+    for paths in [("a", "a"), ("b", "a"), ("a", "a-", "a/b")]:
+        with pytest.raises(ValueError):
+            repo.RepositoryInventory(rev, tuple(map(entry, paths)))
+    with pytest.raises(TypeError):
+        repo.RepositoryInventory(rev, [])
+    with pytest.raises(ValueError):
+        repo.FileContentId("")

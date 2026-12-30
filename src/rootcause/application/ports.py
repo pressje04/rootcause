@@ -3,12 +3,19 @@
 from typing import Protocol
 
 from rootcause.domain.investigation import InvestigationId
-from rootcause.domain.repository import RepositoryRevision, RepositorySourceRef
+from rootcause.domain.repository import (
+    FileContentId,
+    RepositoryRevision,
+    RepositorySourceRef,
+)
 
+from .comparison.contracts import ComparisonRequest, ComparisonResult
 from .execution import ExecutionRequest, ExecutionResponse
 from .reasoning import ReasoningRequest, ReasoningResponse
 from .repository import (
     CommitReadResult,
+    InventoryResult,
+    InventorySourceResult,
     ListingResult,
     ResolutionResult,
     RevisionRequest,
@@ -56,3 +63,21 @@ class RepositoryReader(Protocol):
     def read_source(self, reference: RepositorySourceRef) -> SourceReadResult:
         """Require a whole-file reference and preserve all committed bytes."""
         ...
+
+
+class ComparisonReader(RepositoryReader, Protocol):
+    def read_inventory(self, revision: RepositoryRevision) -> InventoryResult:
+        """Return complete committed file identities and modes or an error."""
+        ...
+
+    def read_inventory_source(
+        self, reference: RepositorySourceRef, expected: FileContentId, max_bytes: int
+    ) -> InventorySourceResult:
+        """Recheck authority and path, verify bytes against expected identity.
+        Reject oversized bodies before acquisition. Never look up a supplied ID directly.
+        """
+        ...
+
+
+class RevisionComparator(Protocol):
+    def compare(self, request: ComparisonRequest) -> ComparisonResult: ...

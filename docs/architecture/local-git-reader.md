@@ -183,3 +183,12 @@ evidence for FR-003/V-FR-003, FR-005/V-FR-005, NFR-002/V-NFR-002,
 NFR-003/V-NFR-003, NFR-006/V-NFR-006, NFR-007/V-NFR-007 and
 NFR-010/V-NFR-010. Full investigation acquisition, execution, replay,
 cancellation and deployment controls remain separate verification work.
+
+## Comparison inventory
+
+[Revision comparison](revision-comparison.md) adds two read operations.
+`read_inventory` shares the complete listing traversal and retains opaque
+content identities and regular/executable modes. `read_inventory_source`
+checks the observed path identity against the expected one and applies
+the smaller of the caller's remaining allowance and the adapter limit.
+Both use the same pinned authorization, command forms and cleanup as above.

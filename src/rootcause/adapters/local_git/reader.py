@@ -158,7 +158,20 @@ class LocalGitRepositoryReader:
         return self._perform(self._pinned(revision), R.COMMIT_METADATA, None, metadata)
 
     def list_files(self, revision: r.RepositoryRevision) -> a.ListingResult:
-        def listing(s: Session, rev: r.RepositoryRevision) -> r.RepositoryListing:
+        result = self._inventory(revision, R.FILE_LISTING)
+        if isinstance(result, r.RepositoryInventory):
+            return r.RepositoryListing(
+                result.revision, tuple(f.path for f in result.files)
+            )
+        return result
+
+    def read_inventory(self, revision: r.RepositoryRevision) -> a.InventoryResult:
+        return self._inventory(revision, R.INVENTORY)
+
+    def _inventory(
+        self, revision: r.RepositoryRevision, resource: R
+    ) -> a.InventoryResult:
+        def inventory(s: Session, rev: r.RepositoryRevision) -> r.RepositoryInventory:
             b = s.b
             root, _ = _commit(s, rev)
             pending = [("", root, 1)]
@@ -177,21 +190,50 @@ class LocalGitRepositoryReader:
                         pending.append((path.value + "/", child, depth + 1))
                     elif mode in (b"100644", b"100755"):
                         b.charge("files")
-                        paths.append(path)
+                        paths.append(
+                            r.RepositoryFile(
+                                path,
+                                r.FileContentId(child),
+                                r.FileMode.REGULAR
+                                if mode == b"100644"
+                                else r.FileMode.EXECUTABLE,
+                            )
+                        )
                     else:
                         raise Stop(A.UNSUPPORTED)
-            return r.RepositoryListing(rev, tuple(sorted(paths, key=lambda p: p.value)))
+            return r.RepositoryInventory(
+                rev, tuple(sorted(paths, key=lambda p: p.path.value))
+            )
 
-        return self._perform(self._pinned(revision), R.FILE_LISTING, None, listing)
+        return self._perform(self._pinned(revision), resource, None, inventory)
 
     def read_source(self, reference: r.RepositorySourceRef) -> a.SourceReadResult:
+        result = self._source(reference, None, self.limits.source)
+        return result.source if isinstance(result, a.InventorySource) else result
+
+    def read_inventory_source(
+        self,
+        reference: r.RepositorySourceRef,
+        expected: r.FileContentId,
+        max_bytes: int,
+    ) -> a.InventorySourceResult:
+        if type(max_bytes) is not int or max_bytes < 0:
+            raise ValueError("invalid source allowance")
+        return self._source(reference, r.FileContentId(expected.value), max_bytes)
+
+    def _source(
+        self,
+        reference: r.RepositorySourceRef,
+        expected: r.FileContentId | None,
+        max_bytes: int,
+    ) -> a.InventorySourceResult:
         if reference.lines is not None:
             raise ValueError("whole file required")
         ref = r.RepositorySourceRef(
             self._pinned(reference.revision), replace(reference.path)
         )
 
-        def source(s: Session, rev: r.RepositoryRevision) -> r.SourceContent:
+        def source(s: Session, rev: r.RepositoryRevision) -> a.InventorySource:
             current, _ = _commit(s, rev)
             encoded = ref.path.value.encode()
             s.b.charge("paths", len(encoded))
@@ -209,7 +251,23 @@ class LocalGitRepositoryReader:
                     raise Stop(A.MISSING)
                 if i == len(parts) and mode == b"40000":
                     raise Stop(A.UNSUPPORTED)
-            return r.SourceContent(ref, _read(s, current, "blob", s.b.limits.source))
+            observed = r.FileContentId(current)
+            if expected is not None and observed != expected:
+                raise Stop(F.INVALID_RESPONSE)
+            limit = min(max_bytes, s.b.limits.source)
+            if expected is not None:
+                try:
+                    kind, size = s.info(current)
+                except Stop as error:
+                    if error.reason is A.MISSING:
+                        raise Stop(F.INVALID_RESPONSE) from None
+                    raise
+                if kind != "blob":
+                    raise Stop(F.INVALID_RESPONSE)
+                if size > limit:
+                    raise Stop(F.RESOURCE_LIMIT)
+            data = _read(s, current, "blob", limit)
+            return a.InventorySource(r.SourceContent(ref, data), observed)
 
         return self._perform(ref.revision, R.SOURCE, ref, source)
 

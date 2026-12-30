@@ -500,3 +500,52 @@ def test_packed_hint_cannot_authorize_and_loose_wins(repo):
     assert rd.resolve_revision(request("refs/heads/main")) == r.RepositoryRevision(
         ID, root
     )
+
+
+def test_inventory_source_binding(repo):
+    p, root, first = repo
+    rd = reader(p, first)
+    rev = r.RepositoryRevision(ID, first)
+    assert (
+        rd.read_inventory(r.RepositoryRevision(ID, root)).reason
+        == a.AvailabilityReason.INACCESSIBLE
+    )
+    inventory = rd.read_inventory(rev)
+    a.validate_inventory_read(rev, inventory)
+    (entry,) = inventory.files
+    assert entry.mode is r.FileMode.REGULAR
+    ref = r.RepositorySourceRef(rev, entry.path)
+    result = rd.read_inventory_source(ref, entry.content_id, 5)
+    a.validate_inventory_source(ref, entry.content_id, result)
+    assert result.source.data == b"first"
+    assert (
+        rd.read_inventory_source(ref, entry.content_id, 4).reason
+        is a.RepositoryFailureReason.RESOURCE_LIMIT
+    )
+    wrong = r.FileContentId("other")
+    assert (
+        rd.read_inventory_source(ref, wrong, 5).reason
+        is a.RepositoryFailureReason.INVALID_RESPONSE
+    )
+    with pytest.raises(a.CorrelationError):
+        a.validate_inventory_source(ref, wrong, result)
+
+
+def test_comparison_checks_size_before_blob_query(repo, monkeypatch):
+    from rootcause.adapters.local_git.runner import Session
+
+    p, _, first = repo
+    rd = reader(p, first)
+    rev = r.RepositoryRevision(ID, first)
+    (entry,) = rd.read_inventory(rev).files
+    original = Session.read
+
+    def bounded(self, oid, kind, limit):
+        assert kind != "blob"
+        return original(self, oid, kind, limit)
+
+    monkeypatch.setattr(Session, "read", bounded)
+    result = rd.read_inventory_source(
+        r.RepositorySourceRef(rev, entry.path), entry.content_id, 4
+    )
+    assert result.reason is a.RepositoryFailureReason.RESOURCE_LIMIT
