@@ -21,6 +21,7 @@ from .repository import (
     RevisionRequest,
     SourceReadResult,
 )
+from .repository_context import RepositoryContextPort as RepositoryContextPort
 from .snapshots import InvestigationSnapshot
 
 

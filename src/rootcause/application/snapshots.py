@@ -5,7 +5,7 @@ Earlier assessments describe observation prefixes. Ordinary diagnostic
 completion retains the final verification and publishes all its findings.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from rootcause.domain.admission import Admission, Execution
 from rootcause.domain.evidence import EvidenceKind
@@ -20,6 +20,7 @@ from rootcause.domain.investigation import (
     DiagnosticOutcome,
     FindingStatus,
     InvestigationId,
+    InvestigationPhase,
     LifecycleState,
 )
 from rootcause.domain.lifecycle import InvestigationLifecycle
@@ -33,6 +34,7 @@ from rootcause.domain.verification import (
 )
 
 from .events import CoordinationEvent, validate_events
+from .repository_context import RepositoryContextView, validate_records, validate_scope
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +44,7 @@ class InvestigationSnapshot:
     verification_context: VerificationContext
     assessments: tuple[VerificationAssessment, ...] = ()
     events: tuple[CoordinationEvent, ...] = ()
+    repository_context: RepositoryContextView | None = None
 
     @property
     def investigation_id(self) -> InvestigationId:
@@ -61,6 +64,24 @@ class InvestigationSnapshot:
             self.admission.history or self.assessments
         ):
             raise ValueError("queued investigation cannot have work history")
+        view = self.repository_context
+        validate_records(self.admission.records, view)
+        if view is not None:
+            if (
+                view.run_ref != self.lifecycle.investigation.run_ref
+                or not self.lifecycle.history
+                or self.lifecycle.history[0].resulting_phase
+                is not InvestigationPhase.COLLECTING
+            ):
+                raise ValueError("invalid collection owner or timeline")
+            validate_scope(view.pair, view.target, self.verification_context)
+            if self.lifecycle.investigation.phase is InvestigationPhase.COLLECTING and (
+                self.admission.records.hypotheses
+                or self.admission.records.experiments
+                or self.admission.history
+                or self.admission.pending
+            ):
+                raise ValueError("investigation work during collection")
         validate_events(self.events, self.admission)
         self._check_context()
         self._check_history()
@@ -210,3 +231,49 @@ class InvestigationSnapshot:
                     for d in ctx.declarations
                 ):
                     raise ValueError("assessment lacks its original declaration")
+
+
+def validate_collection_transition(
+    previous: InvestigationSnapshot | None, current: InvestigationSnapshot
+) -> None:
+    """A single writer can attach once during collection and must retain that batch."""
+    before = previous.repository_context if previous else None
+    after = current.repository_context
+    if before is None and after is None:
+        return
+    if previous is None:
+        raise ValueError("collection requires an existing investigation")
+    prior = previous.admission.records.evidence
+    if (
+        previous.investigation_id != current.investigation_id
+        or current.admission.records.evidence[: len(prior)] != prior
+    ):
+        raise ValueError("changed investigation evidence history")
+    if (
+        current.admission.elapsed_ms < previous.admission.elapsed_ms
+        or current.admission.limits != previous.admission.limits
+    ):
+        raise ValueError("changed repository collection accounting")
+    if before is not None:
+        # Settlement and probe admission evolve these histories. All other
+        # verification inputs remain fixed from the collection checkpoint.
+        if replace(
+            previous.verification_context, executions=(), declarations=()
+        ) != replace(current.verification_context, executions=(), declarations=()):
+            raise ValueError("changed repository verification scope")
+        hypotheses = previous.admission.records.hypotheses
+        if (
+            before is not after
+            or current.admission.records.hypotheses[: len(hypotheses)] != hypotheses
+        ):
+            raise ValueError("changed repository collection or hypothesis history")
+        return
+    assert after is not None
+    if (
+        previous.lifecycle.investigation.phase is not InvestigationPhase.COLLECTING
+        or current.lifecycle != previous.lifecycle
+        or current.verification_context != previous.verification_context
+        or current.admission.records
+        != replace(previous.admission.records, evidence=prior + after.evidence)
+    ):
+        raise ValueError("repository evidence outside collection")

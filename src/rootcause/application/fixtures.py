@@ -90,6 +90,8 @@ class InvestigationFixture:
         records = InvestigationRecords(
             self.investigation_id, evidence=self.initial_evidence
         )
+        if any(e.kind is EvidenceKind.REPOSITORY_STATIC for e in self.initial_evidence):
+            raise ValueError("repository evidence requires collection")
         if not any(
             e.kind is EvidenceKind.CI
             and e.evidence_id == ctx.ci.evidence_id

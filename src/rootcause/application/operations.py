@@ -17,7 +17,7 @@ from .contracts import CorrelationError
 from .events import CoordinationEvent, Decision
 from .fixtures import InvestigationFixture
 from .ports import ExecutionPort, InvestigationStore, ReasoningPort
-from .snapshots import InvestigationSnapshot
+from .snapshots import InvestigationSnapshot, validate_collection_transition
 
 
 class Stop(Exception):
@@ -66,6 +66,7 @@ class Operations:
         return self.snapshot.admission
 
     def publish(self, snapshot: InvestigationSnapshot) -> None:
+        validate_collection_transition(self.snapshot, snapshot)
         self.store.save(snapshot)
         self.snapshot = snapshot
 
@@ -278,6 +279,7 @@ class Operations:
                 budget.available_executions,
                 budget.available_calls,
                 focus,
+                self.snapshot.repository_context,
             )
             response = self.reasoning.reason(request)
             require_type(response, r.ReasoningResponse, "reasoning response")

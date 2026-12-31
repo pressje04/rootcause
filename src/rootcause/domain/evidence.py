@@ -9,6 +9,7 @@ from .investigation import InvestigationId, _validate_identifier
 
 class EvidenceKind(Enum):
     SOURCE = "source"
+    REPOSITORY_STATIC = "repository_static"
     CI = "ci"
     EXECUTION = "execution"
 
