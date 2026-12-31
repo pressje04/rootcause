@@ -696,3 +696,30 @@ def test_cannot_restore_earlier_support_over_omitted_counterevidence():
     report = second_probe(case, P.TEST_FAILURE, O.PASS, None)
     with pytest.raises(ValueError):
         replace(report, mechanism=prior.mechanism, hypotheses=prior.hypotheses)
+
+
+@pytest.mark.parametrize("role", ["source", "intent"])
+def test_static_repository_fact_cannot_qualify_mechanism(role):
+    case = localized()
+    fact = SRC if role == "source" else SPEC
+    static = replace(fact, kind=Kind.REPOSITORY_STATIC)
+    records = case.state.records
+    case.state = replace(
+        case.state,
+        records=replace(
+            records,
+            evidence=tuple(static if e == fact else e for e in records.evidence),
+        ),
+    )
+    case.advance(Phase.HYPOTHESIZING, Phase.PLANNING)
+    case.contract = replace(
+        v.Expectation(H, SRC, SPEC, "remove-cast", P.PASS, "other", P.TEST_FAILURE),
+        **{role: static},
+    )
+    case.run(
+        "probe", K.HYPOTHESIS_TEST, "head", P.PASS, O.PASS, "remove-cast", hypothesis=HR
+    )
+    report = case.verify()
+    assert report.mechanism.status is F.INCONCLUSIVE
+    assert report.localization.status is F.SUPPORTED
+    assert report.remediation.status is F.NOT_EVALUATED

@@ -15,6 +15,7 @@ from rootcause.domain.investigation import InvestigationId
 from rootcause.domain.records import InvestigationRecords
 
 from .contracts import CorrelationError, ObservationOrigin
+from .repository_context import RepositoryContextView, validate_records
 
 
 class ReasoningPurpose(Enum):
@@ -47,6 +48,7 @@ class ReasoningRequest:
     remaining_executions: int
     remaining_calls: int
     focus: HypothesisRef | None = None
+    repository_context: RepositoryContextView | None = None
 
     @property
     def investigation_id(self) -> InvestigationId:
@@ -56,6 +58,7 @@ class ReasoningRequest:
         require_count(self.sequence, 1)
         require_type(self.purpose, ReasoningPurpose, "purpose")
         require_type(self.records, InvestigationRecords, "records")
+        validate_records(self.records, self.repository_context)
         require_type(self.call, ModelCall, "call")
         for count in (
             self.remaining_ms,
