@@ -1,9 +1,10 @@
-"""Read-only v1 projection of a single bundled synthetic investigation."""
+"""Read-only projection of a terminal investigation."""
 
 from copy import deepcopy
 from enum import Enum
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
+from rootcause.application.repository_preparation import Summary
 from rootcause.application.snapshots import InvestigationSnapshot
 from rootcause.domain.admission import Admission, Execution, Settlement
 from rootcause.domain.budget import TokenUsage
@@ -14,6 +15,8 @@ from rootcause.domain.verification import (
     VerificationAssessment,
     VerificationContext,
 )
+
+from . import repository
 
 type Row = dict[str, str | int | bool | None | list[str]]
 
@@ -53,7 +56,7 @@ class Resources(TypedDict):
     execution_attempts: int
     model_calls: int
     elapsed_ms: int
-    time_source: Literal["scripted"]
+    time_source: Literal["scripted", "measured_collection_and_scripted"]
     wall_overrun: bool
     input_tokens: int | None
     output_tokens: int | None
@@ -68,7 +71,9 @@ class Context(TypedDict):
 
 class InvestigationReport(TypedDict):
     schema: Literal["rootcause.investigation-report"]
-    schema_version: Literal[1]
+    schema_version: Literal[1, 2]
+    preparation: NotRequired[repository.Fields]
+    repository_context: NotRequired[repository.Fields | None]
     investigation: Investigation
     findings: dict[str, Finding]
     hypotheses: list[Row]
@@ -271,7 +276,9 @@ def _history(s: InvestigationSnapshot) -> History:
 
 
 class ReportBuilder:
-    def build(self, snapshot: InvestigationSnapshot) -> InvestigationReport:
+    def build(
+        self, snapshot: InvestigationSnapshot, *, preparation: Summary | None = None
+    ) -> InvestigationReport:
         life = snapshot.lifecycle
         inv = life.investigation
         if inv.lifecycle_state in (LifecycleState.RUNNING, LifecycleState.QUEUED):
@@ -309,7 +316,7 @@ class ReportBuilder:
                     for r in finding.results
                 ):
                     raise ValueError("unresolved finding reference")
-        return InvestigationReport(
+        report = InvestigationReport(
             schema="rootcause.investigation-report",
             schema_version=1,
             investigation=Investigation(
@@ -392,3 +399,21 @@ class ReportBuilder:
                 "Diagnostic only. Remediation was not evaluated.",
             ],
         )
+
+        if preparation is not None:
+            report["schema_version"] = 2
+            report["preparation"] = repository.preparation(preparation)
+            report["repository_context"] = repository.project(snapshot, preparation)
+            report["resources"]["time_source"] = "measured_collection_and_scripted"
+            report["investigation"]["provenance"]["repository_observations"] = (
+                "local_git_static"
+            )
+            report["limitations"] = [
+                "Local Git and static Python observations within the supplied scope.",
+                "Synthetic CI input and scripted execution. No runtime collection, repository execution or live reasoning.",
+                "Static candidates do not establish intent or causation. Only retained references are shown.",
+                "Preparation measured separately. Investigation time combines measured collection and scripted durations.",
+            ]
+        elif snapshot.repository_context is not None:
+            raise ValueError("repository preparation required")
+        return report

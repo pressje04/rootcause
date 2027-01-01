@@ -139,3 +139,53 @@ def test_failure_preserved_with_unused_steps(monkeypatch, capsys):
     out, err = capsys.readouterr()
     assert not err
     assert json.loads(out)["investigation"]["stopping_reason"] == "executor_unavailable"
+
+
+@pytest.mark.parametrize(
+    "flag,value",
+    [
+        ("--repository", "../credential-secret"),
+        ("--repository", "https://credential-secret"),
+        ("--repository-id", "bad/id"),
+        ("--base", "HEAD"),
+        ("--head", "a" * 64),
+        ("--head", "a" * 7),
+        ("--test-name", "test_x[param]"),
+        ("--test-file", "../test_x.py"),
+        ("--implementation", "test_x.py"),
+        ("--implementation", "lib.txt"),
+        ("extra", "duplicate"),
+        ("extra", "overflow"),
+    ],
+)
+def test_invalid_repository_before_registration(flag, value, monkeypatch, capsys):
+    args = [
+        "investigate-repository",
+        "--repository-id",
+        "fixture",
+        "--repository",
+        "/approved",
+        "--base",
+        "a" * 40,
+        "--head",
+        "b" * 40,
+        "--test-file",
+        "test_x.py",
+        "--test-name",
+        "test_x",
+        "--implementation",
+        "lib.py",
+    ]
+    if value == "duplicate":
+        args.extend(["--head", "c" * 40])
+    elif value == "overflow":
+        for i in range(8):
+            args.extend(["--implementation", f"lib{i}.py"])
+    else:
+        args[args.index(flag) + 1] = value
+    monkeypatch.setattr(
+        cli.repository, "acquire", lambda *a: pytest.fail("unexpected registration")
+    )
+    assert cli.main(args) == 2
+    out, err = capsys.readouterr()
+    assert not out and "credential-secret" not in err

@@ -1,4 +1,4 @@
-"""Composition and process boundary for bundled synthetic investigations."""
+"""Composition and process boundary for scripted investigations and authorized observations."""
 
 import argparse
 import json
@@ -10,11 +10,14 @@ from typing import TYPE_CHECKING, Never
 from rootcause.adapters.memory import InMemoryInvestigationStore
 from rootcause.adapters.scripted import ScriptedExecutor, ScriptedReasoner
 from rootcause.application.orchestrator import InvestigationOrchestrator
+from rootcause.application.repository_preparation import Failure
 from rootcause.application.snapshots import InvestigationSnapshot
 from rootcause.domain.investigation import LifecycleState
 from rootcause.reporting.projection import ReportBuilder
-from rootcause.reporting.render import render_json, render_text
+from rootcause.reporting.render import render_fields, render_json, render_text
+from rootcause.reporting.repository import failure_document
 
+from . import repository
 from .scenarios import SCENARIOS, build
 
 if TYPE_CHECKING:
@@ -36,7 +39,7 @@ class _Parser(argparse.ArgumentParser):
 def _parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="rootcause",
-        description="Run synthetic scripted investigations.",
+        description="Run scripted investigations with optional authorized local observations.",
         allow_abbrev=False,
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -47,7 +50,27 @@ def _parser() -> argparse.ArgumentParser:
         "investigate", help="Run one bundled scenario", allow_abbrev=False
     )
     investigate.add_argument("scenario", choices=sorted(SCENARIOS))
-    for command in (listing, investigate):
+    local = commands.add_parser(
+        "investigate-repository",
+        help="Inspect authorized pinned Git sources with a scripted investigation",
+        allow_abbrev=False,
+    )
+    for flag, help_text in (
+        ("repository-id", "Logical repository ID"),
+        ("repository", "Authorized canonical absolute local Git root"),
+        ("base", "Authorized full lowercase SHA-1 base commit"),
+        ("head", "Authorized full lowercase SHA-1 head commit"),
+        ("test-file", "Exact head-relative Python test path"),
+        ("test-name", "Static qualified name, no pytest selectors"),
+    ):
+        local.add_argument("--" + flag, required=True, action="append", help=help_text)
+    local.add_argument(
+        "--implementation",
+        action="append",
+        default=[],
+        help="Head-relative Python path (up to eight)",
+    )
+    for command in (listing, investigate, local):
         command.add_argument("--format", choices=("text", "json"), default="text")
     return parser
 
@@ -124,18 +147,41 @@ def console() -> int:
 def _invoke(argv: Sequence[str] | None, *, exiting: bool) -> int:
     try:
         try:
-            args = _parser().parse_args(argv)
+            parser = _parser()
+            args = parser.parse_args(argv)
+            if args.command == "investigate-repository":
+                try:
+                    registration = repository.parse(args)
+                except ValueError:
+                    parser.error("invalid input")
         except OSError:
             return _delivery_failure(exiting=exiting)
         except SystemExit as exit:
             return 0 if exit.code == 0 else 2
         machine = args.format == "json"
-        if args.command == "scenarios":
+        prepared = (
+            repository.acquire(*registration)
+            if args.command == "investigate-repository"
+            else None
+        )
+        if isinstance(prepared, Failure):
+            failure = failure_document(prepared)
+            document = (
+                json.dumps(failure, sort_keys=True, indent=2) + "\n"
+                if machine
+                else "RootCause preparation failed\n" + render_fields(failure)
+            )
+            code = 130 if prepared.reason == "cancelled" else 1
+        elif args.command == "scenarios":
             document = _listing(machine)
             code = 0
         else:
-            snapshot = _run(args.scenario)
-            report = ReportBuilder().build(snapshot)
+            if prepared is None:
+                snapshot = _run(args.scenario)
+                report = ReportBuilder().build(snapshot)
+            else:
+                snapshot = repository.investigate(prepared)
+                report = ReportBuilder().build(snapshot, preparation=prepared.summary)
             document = render_json(report) if machine else render_text(report)
             code = {
                 LifecycleState.COMPLETED: 0,
