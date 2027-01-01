@@ -1,6 +1,6 @@
 # RootCause
 
-RootCause is an evidence-driven CI failure investigation project. The local CLI runs bundled synthetic investigations with scripted reasoning and execution. It requires no credentials and makes no live model calls or repository executions.
+RootCause is an evidence-driven CI failure investigation project. The local CLI runs scripted investigations with bundled synthetic inputs or authorized local Git observations. It requires no credentials and makes no live model calls or repository executions.
 
 ## Prerequisites
 
@@ -89,6 +89,68 @@ Both commands emit a single JSON object with sorted keys and integer `schema_ver
 Only supported, partial and inconclusive diagnostic completions guarantee current assessment details. These include criteria, unmet criteria, reasons, evidence and result references, scope and limitations. Other terminal reports use null details. Historical assessments retain their own findings, hypothesis evaluations and comparisons and may cover only an earlier observation prefix. Their outcomes never supersede the published investigation outcome.
 
 Settlement times are scripted offsets in milliseconds. Settlements retain per-call measurements and overruns. An execution settlement with `observation` equal to `unknown` has no attributable result. A result with `observed_outcome` equal to `unresolved` is a recorded observation. Null indicates an unavailable or inapplicable value, while an empty array means no recorded entries. Treat free-form strings in decoded JSON as data and escape them when displaying them.
+
+## Inspect a controlled local Git repository
+
+Run from the trusted RootCause checkout. Use only an explicitly authorized, stable local repository whose paths and identifiers are safe to display. The invocation registers one logical ID, one canonical absolute directory and just the two lowercase 40-character SHA-1 commit IDs. No branches, revision expressions, symlinked roots, linked worktrees, shallow stores, remotes or implicit parent authorization. The reader uses the native Git binary in the macOS Command Line Tools directory when present, otherwise `/usr/bin/git`. See the [local Git profile](docs/architecture/local-git-reader.md) for compatible Linux/macOS hosts and storage restrictions.
+
+### Two-commit demonstration
+
+The following POSIX shell example creates an isolated synthetic fixture, then reads its committed objects. It keeps the shell in the RootCause project. Only the setup commands write the fixture.
+
+```sh
+set -eu
+demo=$(mktemp -d)
+demo=$(cd "$demo" && pwd -P)
+fixture_git() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+  GIT_AUTHOR_DATE=2000-01-01T00:00:00Z GIT_COMMITTER_DATE=2000-01-01T00:00:00Z \
+  git -C "$demo" -c user.name=Fixture -c user.email=fixture@example.invalid \
+      -c core.hooksPath=/dev/null "$@"
+}
+fixture_git init -q -b main --template= --object-format=sha1
+mkdir "$demo/tests"
+printf 'def calculate_price(amount):\n    return amount\n' > "$demo/pricing.py"
+printf 'from pricing import calculate_price\n\ndef test_preserves_cents():\n    assert calculate_price(12.75) == 12.75\n' > "$demo/tests/test_pricing.py"
+fixture_git add pricing.py tests/test_pricing.py
+fixture_git commit -qm baseline
+base=$(fixture_git rev-parse HEAD)
+printf 'def calculate_price(amount):\n    return int(amount)\n' > "$demo/pricing.py"
+fixture_git commit -qam regression
+head=$(fixture_git rev-parse HEAD)
+
+inspect_pricing() {
+  uv run --locked rootcause investigate-repository \
+    --repository-id pricing-demo --repository "$demo" \
+    --base "$base" --head "$head" \
+    --test-file tests/test_pricing.py --test-name "$1" \
+    --implementation pricing.py --format "$2"
+}
+inspect_pricing test_preserves_cents text
+inspect_pricing test_preserves_cents json
+inspect_pricing test_missing text
+fixture_git status --short
+```
+
+Look for the edit on line 2 of `pricing.py`, the test declaration and assertion, the candidate relationship to the implementation declaration on line 1, and the corresponding selection reasons. The last inspection reports a missing target. Git status should remain clean. The integration tests also compare fixture files, index, refs, Git metadata and dirty working-tree contents before and after inspection.
+
+The observations come from local Git and static Python analysis. The CI input is synthetic. The one scripted reproduction passes, leaving the expected failure unreproduced and the diagnosis inconclusive. No test collection, module import, repository execution, live reasoning or model call occurs. The comparison base grants no experiment authorization. Run `uv run --locked rootcause investigate supported` separately to demonstrate verification with bundled synthetic evidence.
+
+### Scope and accounting
+
+Supply one exact head-relative `.py` test path and a qualified static name such as `TestPricing.test_total`. Use conventional `test_*.py` or `*_test.py` files. Duplicate declarations remain ambiguous. Repeat `--implementation` for up to eight distinct additional head-relative Python files. Only these sources and the test are analyzed. Matching uses the repository root and supplied sources, without following imports or inspecting the checkout. A missing file, unsupported syntax or incomplete analysis can leave partial context.
+
+Preparation starts before registration and has a 30-second cooperative deadline. Endpoint comparison inspects up to 2,000 files per inventory, 100 changes, 200 source reads and 4 MiB within 15 seconds, including changed files outside the analysis scope. Analysis reads the test first, then implementations in argument order, up to 256 KiB each and 1 MiB total. The combined 5 MiB bounds logical source acquisition. Repeated successful reads count separately. Attempts include failed reads. Known bytes count returned bodies only. Internal filesystem, decompression and subprocess byte costs are unknown. Existing reader, analysis, matching and [selection](docs/architecture/context-selection.md) limits also apply.
+
+The [investigation](docs/architecture/repository-investigation-integration.md) has a separate 10-second budget including measured collection and scripted durations. Selection and projection share the existing five-second selection allowance. Cancellation and deadlines are checked between operations. Blocking calls and cleanup can overrun. Ordered context is deterministic for identical pinned inputs, scope and equivalent budget outcomes. Elapsed times can vary and genuine timeouts can change results.
+
+### Repository report and exits
+
+Text is the default. JSON terminal reports use `rootcause.investigation-report` version 2, including when `repository_context` is null because no attachment was published. Version 1 synthetic commands are unchanged. The `preparation.sources` list covers all requested files. The attachment's implementation indices refer to its own ordered matching scope. A stopped collection has a stop reason and null selection. Stage availability, target uncertainty, relationship admission and deliberate selection omissions have separate fields.
+
+Resolve each static evidence ID and equal source key through `repository_context.selection.items[].evidence_id` in the same investigation. Follow the pinned reference, declaration line and ordinal, assertion owner and ordinal, assessment number, change index and one-based edit index as applicable. Only retained changes and coordinates are shown. Omitted details, source bodies and assertion literals are unavailable. Static evidence cannot prove collection, intent or causation. Treat identifiers as untrusted local data.
+
+A completed diagnostic outcome exits 0, including inconclusive results. A failed investigation exits 1. Registration, revision, required comparison or other operational preparation failures exit 1 with a distinct `rootcause.preparation-failure` version 1 document containing the stage, reason and accounting. Invalid arguments exit 2, internal or delivery errors 3, and cancellation or interruption 130. Reports go to stdout and sanitized diagnostics to stderr. An interruption can prevent report delivery.
 
 ## Check code quality
 

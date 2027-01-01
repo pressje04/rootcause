@@ -49,7 +49,7 @@ def _step(
         1,
         sequence,
         plan.revision,
-        "price",
+        plan.test_target_id,
         plan.intervention_fingerprint,
         "linux",
         10,
@@ -70,7 +70,7 @@ def _step(
         identity = Identity(
             ids.ExperimentResultRef(owner, result.result_id),
             plan.revision,
-            "price",
+            plan.test_target_id,
             plan.intervention_fingerprint,
             "linux",
         )

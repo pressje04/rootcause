@@ -45,3 +45,42 @@ def test_dependency_direction() -> None:
                         modules.append(node.module)
                     for module in modules:
                         assert not banned.intersection(module.split(".")), path
+
+
+def test_repository_report_api() -> None:
+    from rootcause.application.repository_preparation import Summary
+    from rootcause.reporting.repository import Fields
+
+    def project(snapshot: InvestigationSnapshot, summary: Summary) -> Fields | None:
+        report = ReportBuilder().build(snapshot, preparation=summary)
+        assert report["schema_version"] == 2
+        return report["repository_context"]
+
+    assert callable(project)
+
+
+def test_preparation_failure_contract() -> None:
+    from rootcause.application.context import TestTarget
+    from rootcause.application.repository_preparation import (
+        Failure,
+        Scope,
+        SourceStatus,
+        Summary,
+    )
+    from rootcause.domain import repository as r
+    from rootcause.reporting.repository import failure_document
+
+    head = r.RepositoryRevision(r.RepositoryId("demo"), r.CommitId("b" * 40))
+    path = r.RepositoryPath("test_f.py")
+    scope = Scope(
+        r.RevisionPair(head, head),
+        TestTarget(r.RepositorySourceRef(head, path), "test_f"),
+        (),
+    )
+    summary = Summary(scope, (SourceStatus(path),), 3, 0, 0, 0, 0, 0)
+    doc = failure_document(Failure(summary, "registration", "registration_failed"))
+    assert set(doc) == {"schema", "schema_version", "stage", "reason", "preparation"}
+    assert (
+        doc["schema"] == "rootcause.preparation-failure" and doc["schema_version"] == 1
+    )
+    assert doc["stage"] == "registration" and doc["reason"] == "registration_failed"
